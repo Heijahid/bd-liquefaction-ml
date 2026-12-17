@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BD Liquefaction ML · Heijahid</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b1e3a;color:#f5efe0;margin:0;padding:24px}
+.card{max-width:760px;margin:auto;background:#12294d;border-radius:16px;padding:24px}
+h1{font-size:24px;margin:0 0 4px}.sub{color:#9fc6e8;margin-bottom:18px}
+label{display:block;margin:12px 0 4px;font-size:14px}
+input[type=range]{width:100%} .val{color:#ffb26b;font-weight:600}
+.big{font-size:44px;font-weight:800;margin:14px 0 2px}
+.bar{height:14px;background:#0b1e3a;border-radius:8px;overflow:hidden}
+.fill{height:100%;background:linear-gradient(90deg,#37c8d9,#ffb26b,#e4572e);transition:width .2s}
+.note{font-size:13px;color:#c9d6e8;margin-top:16px;line-height:1.5}
+canvas{width:100%;background:#0b1e3a;border-radius:10px;margin-top:14px}
+</style></head><body><div class="card">
+<h1>🌏 Bangladesh Liquefaction Risk — ML Screening</h1>
+<div class="sub">Logistic regression trained on 4,000 synthetic Seed–Idriss case histories · educational only</div>
+<div id="sliders"></div>
+<div class="big" id="prob">–</div>
+<div class="bar"><div class="fill" id="fill"></div></div>
+<div id="verdict" style="margin-top:8px"></div>
+<canvas id="chart" width="700" height="220"></canvas>
+<div class="note">⚠️ Synthetic-data model: it learned the Seed–Idriss simplified-procedure boundary
+(with scatter), not real earthquake case histories. Use for screening/teaching only —
+never for design. A real assessment needs boreholes, SPT/CPT and a geotechnical engineer.
+Physics factor of safety shown alongside for comparison.</div>
+</div>
+<script>
+const M={w:[2.7049,1.0910,0.3656,-0.3643,-3.1217,0.0719],b:-1.5117,
+mu:[0.2478,6.7360,8.2651,2.1798,19.1884,20.1864],
+sd:[0.1157,0.7143,3.8726,0.9797,9.3265,11.5613]};
+const F=[["amax_g","Peak ground acceleration (g)",0.05,0.45,0.01,0.25],
+["mw","Earthquake magnitude Mw",5.5,8,0.1,7.0],
+["depth_m","Sand layer depth (m)",1.5,15,0.5,5],
+["gw_depth_m","Groundwater depth (m)",0.5,4,0.1,1.5],
+["n160cs","SPT (N1)60cs blow count",3,35,1,10],
+["fines_pct","Fines content (%)",0,40,1,15]];
+const box=document.getElementById('sliders'),vals={};
+F.forEach(([k,label,min,max,step,v])=>{vals[k]=v;
+ box.innerHTML+=`<label>${label}: <span class="val" id="v_${k}">${v}</span></label>
+ <input type="range" id="s_${k}" min="${min}" max="${max}" step="${step}" value="${v}">`;});
+function rd(d,mw){const a=-1.012-1.126*Math.sin(d/11.73+5.133),
+ b=0.106+0.118*Math.sin(d/11.28+5.142);return Math.exp(a+b*mw);}
+function fs(v){if(v.depth_m<=v.gw_depth_m)return Infinity;
+ const sv=18*v.gw_depth_m+19*(v.depth_m-v.gw_depth_m),
+ sve=sv-9.81*(v.depth_m-v.gw_depth_m),
+ csr=0.65*v.amax_g*(sv/sve)*rd(v.depth_m,v.mw),n=Math.min(v.n160cs,37.5),
+ crr=Math.exp(n/14.1+(n/126)**2-(n/23.6)**3+(n/25.4)**4-2.80),
+ msf=Math.min(6.9*Math.exp(-v.mw/4)-0.058,1.8);return crr*msf/csr;}
+function prob(v){let z=M.b;F.forEach(([k],i)=>z+=M.w[i]*(v[k]-M.mu[i])/M.sd[i]);
+ return 1/(1+Math.exp(-z));}
+function draw(){const c=document.getElementById('chart'),x=c.getContext('2d');
+ x.clearRect(0,0,700,220);x.strokeStyle='#37c8d9';x.lineWidth=2;x.beginPath();
+ for(let n=3;n<=35;n++){const p=prob({...vals,n160cs:n}),
+  px=40+(n-3)/32*630,py=195-p*170;n===3?x.moveTo(px,py):x.lineTo(px,py);}
+ x.stroke();x.fillStyle='#f5efe0';x.font='12px system-ui';
+ x.fillText('P(liquefaction) vs SPT (N1)60cs',40,16);
+ x.fillText('3',40,212);x.fillText('35',655,212);
+ const px=40+(vals.n160cs-3)/32*630,py=195-prob(vals)*170;
+ x.fillStyle='#ffb26b';x.beginPath();x.arc(px,py,5,0,7);x.fill();}
+function update(){const p=prob(vals),f=fs(vals);
+ document.getElementById('prob').textContent=(p*100).toFixed(0)+'%';
+ document.getElementById('fill').style.width=(p*100)+'%';
+ document.getElementById('verdict').innerHTML=
+  (p>0.5?'🔴 <b>Liquefaction likely</b>':'🟢 <b>Liquefaction unlikely</b>')+
+  ` · Physics FS = ${isFinite(f)?f.toFixed(2):'∞ (above water table)'}`;
+ draw();}
+F.forEach(([k])=>document.getElementById('s_'+k).oninput=e=>{
+ vals[k]=+e.target.value;document.getElementById('v_'+k).textContent=vals[k];update();});
+update();
+</script></body></html>
